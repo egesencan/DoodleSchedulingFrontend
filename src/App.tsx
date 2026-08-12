@@ -155,11 +155,29 @@ function App() {
 
     createMessage({ author: username, message: messageText })
       .then((createdMessage) => {
-        setMessages((prevMessages) =>
-          prevMessages.map((message) =>
-            message._id === tempId ? createdMessage : message,
-          ),
-        );
+        setMessages((prevMessages) => {
+          // A poll tick can beat this response and already have inserted the
+          // same message under its real _id. If we only swapped tempId for
+          // createdMessage here, that poll-inserted copy would be left behind
+          // and the message would render twice. So we drop both the temp
+          // placeholder and any pre-existing copy with the real _id, then add
+          // createdMessage back exactly once.
+          const messagesWithoutTempOrDuplicate: ChatMessage[] = [];
+
+          for (const message of prevMessages) {
+            const isTempPlaceholder = message._id === tempId;
+            const isDuplicateOfConfirmedMessage =
+              message._id === createdMessage._id;
+
+            if (isTempPlaceholder || isDuplicateOfConfirmedMessage) {
+              continue;
+            }
+
+            messagesWithoutTempOrDuplicate.push(message);
+          }
+
+          return [...messagesWithoutTempOrDuplicate, createdMessage];
+        });
         if (
           !latestTimestampRef.current ||
           createdMessage.createdAt > latestTimestampRef.current
