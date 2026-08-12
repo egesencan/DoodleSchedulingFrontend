@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import styled from "styled-components";
 import type { ChatMessage } from "./api/types";
-import { getMessages } from "./api/messages";
+import { createMessage, getMessages } from "./api/messages";
 import bodyBg from "./assets/body-bg.png";
 import { decodeHtmlEntities } from "./utils/decodeHtmlEntities";
 import { formatTimestamp } from "./utils/formatTimestamp";
@@ -103,26 +103,100 @@ const VisuallyHidden = styled.span`
 `;
 
 const SHOW_RELATIVE_TIMESTAMPS = false;
+const POLL_INTERVAL_MS = 3000;
+
+const UsernameDebugInput = styled.input`
+  padding: 8px;
+  margin: 8px auto 0;
+  display: block;
+  border: 1px dashed #999;
+  border-radius: 4px;
+`;
 
 function App() {
-  const username = "Maddie";
+  const [username, setUsername] = useState("Maddie");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [newMessage, setNewMessage] = useState("");
+  const latestTimestampRef = useRef<string | null>(null);
 
   const handleSendMessage = (event: FormEvent) => {
     event.preventDefault();
     if (newMessage.trim() === "") return;
-    // TODO: Implement sending message to the server
+
+    const tempId = `temp-${Date.now()}`;
+    const messageText = newMessage;
+
+    setMessages((prevMessages) => [
+      ...prevMessages,
+      {
+        _id: tempId,
+        author: username,
+        message: messageText,
+        createdAt: new Date().toISOString(),
+      },
+    ]);
+    setNewMessage("");
+
+    createMessage({ author: username, message: messageText })
+      .then((createdMessage) => {
+        setMessages((prevMessages) =>
+          prevMessages.map((message) =>
+            message._id === tempId ? createdMessage : message
+          )
+        );
+        if (
+          !latestTimestampRef.current ||
+          createdMessage.createdAt > latestTimestampRef.current
+        ) {
+          latestTimestampRef.current = createdMessage.createdAt;
+        }
+      })
+      .catch((error) => {
+        console.error("Error sending message:", error);
+        setMessages((prevMessages) =>
+          prevMessages.filter((message) => message._id !== tempId)
+        );
+      });
   };
 
   useEffect(() => {
     handleFetchMessages();
   }, []);
 
+  useEffect(() => {
+    const intervalId = setInterval(() => {
+      if (!latestTimestampRef.current) return;
+
+      getMessages({ after: latestTimestampRef.current })
+        .then((newMessages) => {
+          if (newMessages.length === 0) return;
+
+          setMessages((prevMessages) => {
+            const existingIds = new Set(prevMessages.map((m) => m._id));
+            const uniqueNewMessages = newMessages.filter(
+              (m) => !existingIds.has(m._id)
+            );
+            return [...prevMessages, ...uniqueNewMessages];
+          });
+
+          latestTimestampRef.current =
+            newMessages[newMessages.length - 1].createdAt;
+        })
+        .catch((error) => {
+          console.error("Error polling messages:", error);
+        });
+    }, POLL_INTERVAL_MS);
+
+    return () => clearInterval(intervalId);
+  }, []);
+
   const handleFetchMessages = async () => {
     getMessages({ limit: 10 })
       .then((response) => {
         setMessages(response);
+        if (response.length > 0) {
+          latestTimestampRef.current = response[response.length - 1].createdAt;
+        }
       })
       .catch((error) => {
         console.error("Error fetching messages:", error);
@@ -132,6 +206,12 @@ function App() {
   return (
     <AppContainer>
       <h1 style={{ textAlign: "center" }}>Doodle Chat</h1>
+      <UsernameDebugInput
+        type="text"
+        aria-label="Debug: current username"
+        value={username}
+        onChange={(e) => setUsername(e.target.value)}
+      />
       <MainSection role="log" aria-live="polite" aria-label="Chat messages">
         {messages.map((message) => {
           return (
