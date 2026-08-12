@@ -16,6 +16,7 @@ const AppContainer = styled.div`
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
+  max-height: 100vh;
 `;
 
 const MainSection = styled.div`
@@ -27,6 +28,7 @@ const MainSection = styled.div`
   padding: 24px;
   box-sizing: content-box;
   gap: 16px;
+  overflow-y: auto;
 `;
 
 const BottomSection = styled.div`
@@ -105,10 +107,24 @@ const VisuallyHidden = styled.span`
 const SHOW_RELATIVE_TIMESTAMPS = false;
 const POLL_INTERVAL_MS = 3000;
 
+const HeaderRow = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px 24px 0;
+  gap: 16px;
+`;
+
+const DebugControl = styled.label`
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  color: #595959;
+`;
+
 const UsernameDebugInput = styled.input`
-  padding: 8px;
-  margin: 8px auto 0;
-  display: block;
+  padding: 6px 8px;
   border: 1px dashed #999;
   border-radius: 4px;
 `;
@@ -141,8 +157,8 @@ function App() {
       .then((createdMessage) => {
         setMessages((prevMessages) =>
           prevMessages.map((message) =>
-            message._id === tempId ? createdMessage : message
-          )
+            message._id === tempId ? createdMessage : message,
+          ),
         );
         if (
           !latestTimestampRef.current ||
@@ -154,7 +170,7 @@ function App() {
       .catch((error) => {
         console.error("Error sending message:", error);
         setMessages((prevMessages) =>
-          prevMessages.filter((message) => message._id !== tempId)
+          prevMessages.filter((message) => message._id !== tempId),
         );
       });
   };
@@ -174,7 +190,7 @@ function App() {
           setMessages((prevMessages) => {
             const existingIds = new Set(prevMessages.map((m) => m._id));
             const uniqueNewMessages = newMessages.filter(
-              (m) => !existingIds.has(m._id)
+              (m) => !existingIds.has(m._id),
             );
             return [...prevMessages, ...uniqueNewMessages];
           });
@@ -205,13 +221,17 @@ function App() {
 
   return (
     <AppContainer>
-      <h1 style={{ textAlign: "center" }}>Doodle Chat</h1>
-      <UsernameDebugInput
-        type="text"
-        aria-label="Debug: current username"
-        value={username}
-        onChange={(e) => setUsername(e.target.value)}
-      />
+      <HeaderRow>
+        <h1>Doodle Chat</h1>
+        <DebugControl>
+          Debug: username
+          <UsernameDebugInput
+            type="text"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+          />
+        </DebugControl>
+      </HeaderRow>
       <MainSection role="log" aria-live="polite" aria-label="Chat messages">
         {messages.map((message) => {
           return (
