@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import styled from "styled-components";
+import styled, { keyframes } from "styled-components";
 import type { ChatMessage } from "./api/types";
 import { createMessage, getMessages } from "./api/messages";
 import bodyBg from "./assets/body-bg.png";
@@ -30,6 +30,7 @@ const MainSection = styled.div`
   padding: 24px;
   gap: 16px;
   overflow-y: auto;
+  position: relative;
 `;
 
 const BottomSection = styled.div`
@@ -94,6 +95,17 @@ const GrayText = styled.div<{ align?: "left" | "right" }>`
   text-align: ${(props) => props.align || "left"};
 `;
 
+const ErrorNotification = styled.div`
+  background-color: #fdecea;
+  color: #b3261e;
+  border: 1px solid #b3261e;
+  border-radius: 4px;
+  padding: 8px 16px;
+  margin: 8px 24px 0;
+  text-align: center;
+  font-size: 0.9rem;
+`;
+
 const VisuallyHidden = styled.span`
   position: absolute;
   width: 1px;
@@ -104,6 +116,34 @@ const VisuallyHidden = styled.span`
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
+`;
+
+const spin = keyframes`
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+`;
+
+const SpinnerContainer = styled.div`
+  display: flex;
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  justify-content: center;
+  padding: 8px 0;
+`;
+
+const Spinner = styled.div`
+  width: 20px;
+  height: 20px;
+  border: 3px solid #ccc;
+  border-top-color: #2e77a4;
+  border-radius: 50%;
+  animation: ${spin} 0.7s linear infinite;
 `;
 
 const SHOW_RELATIVE_TIMESTAMPS = false;
@@ -135,6 +175,8 @@ function App() {
   const [username, setUsername] = useState("Maddie");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [newMessage, setNewMessage] = useState("");
+  const [loadingMessages, setLoadingMessages] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
   const latestTimestampRef = useRef<string | null>(null);
   const messageListRef = useRef<HTMLDivElement>(null);
   const hasScrolledToLatestRef = useRef(false);
@@ -159,6 +201,12 @@ function App() {
       },
     ]);
     setNewMessage("");
+
+    requestAnimationFrame(() => {
+      const container = messageListRef.current;
+      if (!container) return;
+      container.scrollTo({ top: container.scrollHeight, behavior: "smooth" });
+    });
 
     createMessage({ author: username, message: messageText })
       .then((createdMessage) => {
@@ -197,6 +245,8 @@ function App() {
         setMessages((prevMessages) =>
           prevMessages.filter((message) => message._id !== tempId),
         );
+        setSendError("Failed to send message. Please try again.");
+        setTimeout(() => setSendError(null), 4000);
       });
   };
 
@@ -231,6 +281,7 @@ function App() {
       if (!oldestLoadedMessage) return;
 
       isFetchingOlderRef.current = true;
+      setLoadingMessages(true);
       const scrollHeightBeforeFetch = container.scrollHeight;
 
       getMessages({ limit: 10, before: oldestLoadedMessage.createdAt })
@@ -257,6 +308,7 @@ function App() {
         })
         .finally(() => {
           isFetchingOlderRef.current = false;
+          setLoadingMessages(false);
         });
     };
 
@@ -292,6 +344,7 @@ function App() {
   }, []);
 
   const handleFetchMessages = async () => {
+    setLoadingMessages(true);
     getMessages({ limit: 10, before: new Date().toISOString() })
       .then((response) => {
         setMessages(response);
@@ -301,6 +354,9 @@ function App() {
       })
       .catch((error) => {
         console.error("Error fetching messages:", error);
+      })
+      .finally(() => {
+        setLoadingMessages(false);
       });
   };
 
@@ -317,12 +373,20 @@ function App() {
           />
         </DebugControl>
       </HeaderRow>
+      {sendError && (
+        <ErrorNotification role="alert">{sendError}</ErrorNotification>
+      )}
       <MainSection
         ref={messageListRef}
         role="log"
         aria-live="polite"
         aria-label="Chat messages"
       >
+        {loadingMessages && (
+          <SpinnerContainer>
+            <Spinner />
+          </SpinnerContainer>
+        )}
         {messages.map((message) => {
           return (
             <MessageBubble
