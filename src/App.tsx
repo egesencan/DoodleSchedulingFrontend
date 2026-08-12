@@ -1,10 +1,16 @@
-import styles from './App.module.css'
+import styled from 'styled-components'
+
+const AppContainer = styled.div`
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+`
 
 function App() {
   return (
-    <div className={styles.app}>
+    <AppContainer>
       <h1>Doodle Chat</h1>
-    </div>
+    </AppContainer>
   )
 }
 
