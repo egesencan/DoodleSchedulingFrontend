@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import styled from "styled-components";
 import type { ChatMessage } from "./api/types";
 import { getMessages } from "./api/messages";
@@ -35,7 +36,7 @@ const BottomSection = styled.div`
   background-color: #3798d4;
 `;
 
-const InputSection = styled.div`
+const InputSection = styled.form`
   max-width: 640px;
   width: 100%;
   display: flex;
@@ -49,10 +50,11 @@ const Input = styled.input`
   border: 1px solid #2e77a4;
   border-radius: 4px;
   caret-color: #2e77a4;
-  &:focus {
+  &:focus-visible {
     outline: none;
     border-color: #1c5a7a;
     caret-color: #1c5a7a;
+    box-shadow: 0 0 0 3px rgba(46, 119, 164, 0.35);
   }
 `;
 
@@ -82,10 +84,22 @@ const MessageBubble = styled.div<{ isOwnMessage: boolean }>`
 `;
 
 const GrayText = styled.div<{ align?: "left" | "right" }>`
-  color: gray;
+  color: #595959;
   font-size: 0.8rem;
   margin-top: 4px;
   text-align: ${(props) => props.align || "left"};
+`;
+
+const VisuallyHidden = styled.span`
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 `;
 
 const SHOW_RELATIVE_TIMESTAMPS = false;
@@ -95,7 +109,8 @@ function App() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [newMessage, setNewMessage] = useState("");
 
-  const handleSendMessage = () => {
+  const handleSendMessage = (event: FormEvent) => {
+    event.preventDefault();
     if (newMessage.trim() === "") return;
     // TODO: Implement sending message to the server
   };
@@ -117,15 +132,17 @@ function App() {
   return (
     <AppContainer>
       <h1 style={{ textAlign: "center" }}>Doodle Chat</h1>
-      <MainSection>
+      <MainSection role="log" aria-live="polite" aria-label="Chat messages">
         {messages.map((message) => {
           return (
             <MessageBubble
               key={message._id}
               isOwnMessage={message.author === username}
             >
-              {message.author !== username && (
+              {message.author !== username ? (
                 <GrayText>{message.author}</GrayText>
+              ) : (
+                <VisuallyHidden>You</VisuallyHidden>
               )}
               <div>{decodeHtmlEntities(message.message)}</div>
               <GrayText align={message.author === username ? "right" : "left"}>
@@ -138,14 +155,15 @@ function App() {
         })}
       </MainSection>
       <BottomSection>
-        <InputSection>
+        <InputSection onSubmit={handleSendMessage}>
           <Input
             type="text"
             placeholder="Message"
+            aria-label="Type your message"
             value={newMessage}
             onChange={(e) => setNewMessage(e.target.value)}
           />
-          <Button onClick={handleSendMessage}>Send</Button>
+          <Button type="submit">Send</Button>
         </InputSection>
       </BottomSection>
     </AppContainer>
