@@ -21,12 +21,13 @@ const AppContainer = styled.div`
 
 const MainSection = styled.div`
   flex-grow: 1;
+  min-height: 0;
   align-self: center;
   display: flex;
   flex-direction: column;
   max-width: 640px;
+  width: 100%;
   padding: 24px;
-  box-sizing: content-box;
   gap: 16px;
   overflow-y: auto;
 `;
@@ -74,6 +75,7 @@ const Button = styled.button`
 `;
 
 const MessageBubble = styled.div<{ isOwnMessage: boolean }>`
+  position: relative;
   background-color: ${(props) => (props.isOwnMessage ? "#FCF6C5" : "#FFFFFF")};
   padding: 16px;
   border: 1px solid #ccc;
@@ -134,6 +136,11 @@ function App() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [newMessage, setNewMessage] = useState("");
   const latestTimestampRef = useRef<string | null>(null);
+  const messageListRef = useRef<HTMLDivElement>(null);
+  const hasScrolledToLatestRef = useRef(false);
+  const messagesRef = useRef<ChatMessage[]>([]);
+  const isFetchingOlderRef = useRef(false);
+  const hasMoreOlderMessagesRef = useRef(true);
 
   const handleSendMessage = (event: FormEvent) => {
     event.preventDefault();
@@ -198,6 +205,66 @@ function App() {
   }, []);
 
   useEffect(() => {
+    if (hasScrolledToLatestRef.current) return;
+    if (messages.length === 0) return;
+    if (!messageListRef.current) return;
+
+    messageListRef.current.scrollTop = messageListRef.current.scrollHeight;
+    hasScrolledToLatestRef.current = true;
+  }, [messages]);
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+
+  useEffect(() => {
+    const container = messageListRef.current;
+    if (!container) return;
+
+    const handleScroll = () => {
+      const isScrolledToTop = container.scrollTop <= 0;
+      if (!isScrolledToTop) return;
+      if (isFetchingOlderRef.current) return;
+      if (!hasMoreOlderMessagesRef.current) return;
+
+      const oldestLoadedMessage = messagesRef.current[0];
+      if (!oldestLoadedMessage) return;
+
+      isFetchingOlderRef.current = true;
+      const scrollHeightBeforeFetch = container.scrollHeight;
+
+      getMessages({ limit: 10, before: oldestLoadedMessage.createdAt })
+        .then((olderMessages) => {
+          if (olderMessages.length === 0) {
+            hasMoreOlderMessagesRef.current = false;
+            return;
+          }
+
+          setMessages((prevMessages) => [...olderMessages, ...prevMessages]);
+
+          // Prepending messages pushes the existing content down, but the
+          // browser keeps scrollTop unchanged, which visually jumps the view.
+          // Once the new messages are painted, add back the height we just
+          // inserted so the user stays on the message they were looking at.
+          requestAnimationFrame(() => {
+            const scrollHeightAfterFetch = container.scrollHeight;
+            container.scrollTop +=
+              scrollHeightAfterFetch - scrollHeightBeforeFetch;
+          });
+        })
+        .catch((error) => {
+          console.error("Error fetching older messages:", error);
+        })
+        .finally(() => {
+          isFetchingOlderRef.current = false;
+        });
+    };
+
+    container.addEventListener("scroll", handleScroll);
+    return () => container.removeEventListener("scroll", handleScroll);
+  }, []);
+
+  useEffect(() => {
     const intervalId = setInterval(() => {
       if (!latestTimestampRef.current) return;
 
@@ -225,7 +292,7 @@ function App() {
   }, []);
 
   const handleFetchMessages = async () => {
-    getMessages({ limit: 10 })
+    getMessages({ limit: 10, before: new Date().toISOString() })
       .then((response) => {
         setMessages(response);
         if (response.length > 0) {
@@ -250,7 +317,12 @@ function App() {
           />
         </DebugControl>
       </HeaderRow>
-      <MainSection role="log" aria-live="polite" aria-label="Chat messages">
+      <MainSection
+        ref={messageListRef}
+        role="log"
+        aria-live="polite"
+        aria-label="Chat messages"
+      >
         {messages.map((message) => {
           return (
             <MessageBubble
