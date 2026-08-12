@@ -3,6 +3,9 @@ import styled from "styled-components";
 import type { ChatMessage } from "./api/types";
 import { getMessages } from "./api/messages";
 import bodyBg from "./assets/body-bg.png";
+import { decodeHtmlEntities } from "./utils/decodeHtmlEntities";
+import { formatTimestamp } from "./utils/formatTimestamp";
+import { formatRelativeTime } from "./utils/formatRelativeTime";
 
 const AppContainer = styled.div`
   display: flex;
@@ -78,11 +81,14 @@ const MessageBubble = styled.div<{ isOwnMessage: boolean }>`
   flex-direction: column;
 `;
 
-const GrayText = styled.div`
+const GrayText = styled.div<{ align?: "left" | "right" }>`
   color: gray;
   font-size: 0.8rem;
   margin-top: 4px;
+  text-align: ${(props) => props.align || "left"};
 `;
+
+const SHOW_RELATIVE_TIMESTAMPS = false;
 
 function App() {
   const username = "Maddie";
@@ -121,8 +127,12 @@ function App() {
               {message.author !== username && (
                 <GrayText>{message.author}</GrayText>
               )}
-              <div>{message.message}</div>
-              <GrayText>{message.createdAt}</GrayText>
+              <div>{decodeHtmlEntities(message.message)}</div>
+              <GrayText align={message.author === username ? "right" : "left"}>
+                {SHOW_RELATIVE_TIMESTAMPS
+                  ? formatRelativeTime(message.createdAt)
+                  : formatTimestamp(message.createdAt)}
+              </GrayText>
             </MessageBubble>
           );
         })}
